@@ -1,12 +1,12 @@
-// A working best-game-01 entry (Node 22, standard library only): the game is this directory's
+// Embervale — Survive the Night (Node 22, standard library only): the game is this directory's
 // game/ folder, plain static files a desktop browser loads offline (game/index.html and its ES
 // modules, no library and no network request), and the program hands it in. It copies game/ and
 // screenshots/ from beside this file to /output and writes /output/dossier.json, the summary the
-// judge reads, with the vendored make.fun library. A starting point, not a winner: Block Dodger, a
-// plain 2D canvas game where a paddle dodges falling blocks and catches coins, with a title screen,
-// score, lives and levels, game over and restart, flat colours and no sound. Build your own game
-// (any genre, any library you vendor under game/, or none), put your 3 or 4 PNG or JPEG screenshots
-// in screenshots/ (the first by name is the cover) and run it.
+// judge reads, with the vendored make.fun library. Embervale is an original top-down 2D survival
+// game: gather wood, stone and berries by day, build campfires, torches and spike walls, eat to
+// hold hunger off, and fight the gloomwolves that hunt each night — survive to the dawn of Day 6.
+// Put your 3 or 4 PNG or JPEG screenshots in screenshots/ (the first by name is the cover) and
+// run it.
 //
 // Serve it locally with `node serve.ts`, then open http://localhost:8080.
 // Outside the grader's container, MAKEFUN_OUTPUT_DIR stands in for /output:
@@ -26,6 +26,19 @@ mkdirSync(out, { recursive: true });
 cpSync(join(here, 'game'), join(out, 'game'), { recursive: true });
 mkdirSync(join(out, 'screenshots'), { recursive: true });
 if (existsSync(join(here, 'screenshots'))) cpSync(join(here, 'screenshots'), join(out, 'screenshots'), { recursive: true });
+
+// Fail fast, before the dossier is built, when the hand-in is missing its playable game or its
+// screenshots: a run that hands in an empty game/ or no cover image would only fail later, in
+// the grader, with a vaguer refusal. These are Embervale's own entry gates, not the kit's.
+const entryGate = (label: string, ok: boolean): void => {
+  if (!ok) {
+    console.error(`main.ts: Embervale hand-in refused: ${label}`);
+    process.exitCode = 1;
+    process.exit(1);
+  }
+};
+entryGate('game/index.html is missing (the page a browser opens, at game/\'s root)', existsSync(join(here, 'game', 'index.html')));
+entryGate('screenshots/ holds no image (the first by name is the cover)', existsSync(join(here, 'screenshots')) && readdirSync(join(here, 'screenshots')).some((name) => !name.startsWith('.')));
 
 // The scorer's own caps (reference/gate.json): only text_max_bytes shapes the bytes; the others refuse an entry the
 // scorer would refuse (more than 4 screenshots or one over 256 KiB; more than 993 files in game/ or 48 MiB of game
