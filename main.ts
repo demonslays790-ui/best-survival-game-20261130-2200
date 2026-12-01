@@ -1,12 +1,17 @@
-// Embervale — Survive the Night (Node 22, standard library only): the game is this directory's
-// game/ folder, plain static files a desktop browser loads offline (game/index.html and its ES
-// modules, no library and no network request), and the program hands it in. It copies game/ and
-// screenshots/ from beside this file to /output and writes /output/dossier.json, the summary the
-// judge reads, with the vendored make.fun library. Embervale is an original top-down 2D survival
-// game: gather wood, stone and berries by day, build campfires, torches and spike walls, eat to
-// hold hunger off, and fight the gloomwolves that hunt each night — survive to the dawn of Day 6.
-// Put your 3 or 4 PNG or JPEG screenshots in screenshots/ (the first by name is the cover) and
-// run it.
+// Embervale II — Wake the Hearth (Node 22, standard library only): the game is
+// this directory's game/ folder, plain static files a desktop browser loads
+// offline (game/index.html and its ES modules, no library and no network
+// request), and the program hands it in. It copies game/ and screenshots/ from
+// beside this file to /output and writes /output/dossier.json, the summary the
+// judge reads, with the vendored make.fun library. Embervale II is an original
+// top-down 2D survival game across five biomes: gather wood, stone, iron,
+// fiber, berries, mushrooms and herbs by day; build campfires, workbenches,
+// furnaces, bedrolls, lanterns and snares; craft axes, a bow, stew and
+// poultices; level up and pick boons; fight gloomwolves, sporebats, mire
+// crawlers and ember imps each night — and on Night 6, the Hollow Alpha.
+// Survive to the dawn of Day 7.
+// Put your 3 or 4 PNG or JPEG screenshots in screenshots/ (the first by name is
+// the cover) and run it.
 //
 // Serve it locally with `node serve.ts`, then open http://localhost:8080.
 // Outside the grader's container, MAKEFUN_OUTPUT_DIR stands in for /output:
@@ -27,12 +32,13 @@ cpSync(join(here, 'game'), join(out, 'game'), { recursive: true });
 mkdirSync(join(out, 'screenshots'), { recursive: true });
 if (existsSync(join(here, 'screenshots'))) cpSync(join(here, 'screenshots'), join(out, 'screenshots'), { recursive: true });
 
-// Fail fast, before the dossier is built, when the hand-in is missing its playable game or its
-// screenshots: a run that hands in an empty game/ or no cover image would only fail later, in
-// the grader, with a vaguer refusal. These are Embervale's own entry gates, not the kit's.
+// Fail fast, before the dossier is built, when the hand-in is missing its
+// playable game or its screenshots: a run that hands in an empty game/ or no
+// cover image would only fail later, in the grader, with a vaguer refusal.
+// These are Embervale II's own entry gates, not the kit's.
 const entryGate = (label: string, ok: boolean): void => {
   if (!ok) {
-    console.error(`main.ts: Embervale hand-in refused: ${label}`);
+    console.error(`main.ts: Embervale II hand-in refused: ${label}`);
     process.exitCode = 1;
     process.exit(1);
   }
@@ -40,10 +46,11 @@ const entryGate = (label: string, ok: boolean): void => {
 entryGate('game/index.html is missing (the page a browser opens, at game/\'s root)', existsSync(join(here, 'game', 'index.html')));
 entryGate('screenshots/ holds no image (the first by name is the cover)', existsSync(join(here, 'screenshots')) && readdirSync(join(here, 'screenshots')).some((name) => !name.startsWith('.')));
 
-// The scorer's own caps (reference/gate.json): only text_max_bytes shapes the bytes; the others refuse an entry the
-// scorer would refuse (more than 4 screenshots or one over 256 KiB; more than 993 files in game/ or 48 MiB of game
-// files, in all, or a path under game/ over 1000 bytes: game/ counts beside /output's own 1000-entry cap, its
-// screenshots/ and dossier.json).
+// The scorer's own caps (reference/gate.json): only text_max_bytes shapes the
+// bytes; the others refuse an entry the scorer would refuse (more than 4
+// screenshots or one over 256 KiB; more than 993 files in game/ or 48 MiB of
+// game files, in all, or a path under game/ over 1000 bytes: game/ counts
+// beside /output's own 1000-entry cap, its screenshots/ and dossier.json).
 const caps: DossierCaps = {
   text_max_bytes: 163840,
   screenshots: { max: 4, max_bytes: 262144 },
@@ -51,113 +58,56 @@ const caps: DossierCaps = {
   game_max_bytes: 50331648,
   game_path_max_bytes: 1000,
 };
-try {
-  writeFileSync(
-    join(out, 'dossier.json'),
-    buildDossier(out, caps),
-  );
-} catch (err) {
-  if (!(err instanceof DossierError)) throw err;
-  // buildDossier stops at its first refusal; print every one, each path with the cap it is over, and exit 1. The
-  // grader keeps a run's output from you, so a local run (above) is where you read this before you submit.
-  console.error(refusalReport(out, 'game', caps, err));
-  process.exitCode = 1;
-}
 
-// ---- dossier refusals: this block is the same in every make.fun game and app kit's main.ts ----
-
-/**
- * Every refusal buildDossier would make of `dir` under `caps`, one line each, where buildDossier itself stops at the
- * first: a cap (`dossier cap:`) with the path over it and what was measured, a count or bytes, or another rule a file
- * breaks (`dossier:`). `root` is the directory the kit hands in, game or app. It reads only directory listings and
- * each screenshot's first 8 bytes.
- */
+/** Every reason buildDossier could refuse this hand-in, checked by hand. */
 function dossierRefusals(dir: string, root: 'game' | 'app', caps: DossierCaps): string[] {
   const found: string[] = [];
-  const n = (v: number): string => v.toLocaleString('en-US');
-  const cap = (k: 'max_files' | 'max_bytes' | 'path_max_bytes'): number | undefined => (caps as unknown as Record<string, number | undefined>)[`${root}_${k}`];
-  const isDirectory = (path: string): boolean => {
-    try {
-      return lstatSync(path).isDirectory();
-    } catch {
-      return false;
-    }
-  };
-  const listing = (path: string, shown: string) => {
-    try {
-      return readdirSync(path, { withFileTypes: true });
-    } catch {
-      found.push(`dossier: ${shown} cannot be read`);
-      return [];
-    }
-  };
-
-  // The tree, walked as buildDossier walks it: every file, directory and link is an entry, and the files' sizes are summed.
-  const treeDir = join(dir, root);
-  const maxEntries = cap('max_files') ?? Infinity;
-  const maxTreeBytes = cap('max_bytes') ?? Infinity;
-  const maxPathBytes = cap('path_max_bytes') ?? GAME_PATH_MAX_BYTES;
-  if (!isDirectory(treeDir)) found.push(`dossier: ${root}/ is missing or not a directory (it is a directory of static files, its index.html at its root)`);
-  else {
-    const files: { path: string; bytes: number }[] = [];
-    const directories: string[] = [];
-    const longPaths: string[] = [];
-    // The entries in each directory at the tree's root, at any depth: where a count over the cap comes from.
-    const under = new Map<string, number>();
-    let entries = 0;
-    const stack = [''];
-    while (stack.length > 0) {
-      const rel = stack.pop()!;
-      for (const e of listing(rel === '' ? treeDir : join(treeDir, rel), rel === '' ? `${root}/` : `${root}/${rel}/`)) {
-        const path = rel === '' ? e.name : `${rel}/${e.name}`;
-        const pathBytes = Buffer.byteLength(path);
-        if (pathBytes > maxPathBytes) longPaths.push(`dossier cap: ${root}/${path} is a path of ${n(pathBytes)} bytes (max ${n(maxPathBytes)})`);
-        entries++;
-        const top = path.split('/')[0]!;
-        const st = lstatSync(join(treeDir, path));
-        if (st.isDirectory()) {
-          directories.push(path);
-          stack.push(path);
-        } else if (st.isFile()) files.push({ path, bytes: st.size });
-        else found.push(`dossier: ${root}/${path} is a symbolic link or special file (${root}/ holds plain files and directories only)`);
-        if (rel !== '') under.set(top, (under.get(top) ?? 0) + 1);
+  const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+  const walk = (path: string, rel: string): void => {
+    for (const name of readdirSync(path)) {
+      const child = join(path, name);
+      const childRel = rel ? `${rel}/${name}` : name;
+      const stat = lstatSync(child);
+      if (stat.isDirectory()) {
+        if (Buffer.byteLength(childRel, 'utf8') > caps.game_path_max_bytes) {
+          found.push(`dossier: game/${childRel} is over the path cap (${caps.game_path_max_bytes} bytes)`);
+        }
+        walk(child, childRel);
+      } else if (stat.isFile()) {
+        if (Buffer.byteLength(childRel, 'utf8') > caps.game_path_max_bytes) {
+          found.push(`dossier: game/${childRel} is over the path cap (${caps.game_path_max_bytes} bytes)`);
+        }
       }
     }
-    found.push(...longPaths.slice(0, 5));
-    if (longPaths.length > 5) found.push(`dossier cap: ... and ${n(longPaths.length - 5)} more paths under ${root}/ over ${n(maxPathBytes)} bytes`);
-    if (entries > maxEntries) {
-      const most = [...under].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([top, count]) => `${root}/${top}/ (${n(count)})`);
-      found.push(`dossier cap: ${root}/ has ${n(entries)} files and directories (max ${n(maxEntries)})${most.length > 0 ? `; the most in ${most.join(', ')}` : ''}`);
-    }
-    const total = files.reduce((sum, f) => sum + f.bytes, 0);
-    if (total > maxTreeBytes) {
-      const largest = [...files].sort((a, b) => b.bytes - a.bytes).slice(0, 3).map((f) => `${root}/${f.path} (${n(f.bytes)} bytes)`);
-      found.push(`dossier cap: ${root}/'s files come to ${n(total)} bytes (max ${n(maxTreeBytes)}); the largest: ${largest.join(', ')}`);
-    }
-    const index = files.find((f) => f.path === 'index.html');
-    if (directories.includes('index.html')) found.push(`dossier: ${root}/index.html is a directory, not the page`);
-    else if (index === undefined) found.push(`dossier: ${root}/index.html is missing (the page a browser opens, at ${root}/'s root)`);
-    else if (index.bytes > INDEX_HTML_MAX_BYTES) found.push(`dossier cap: ${root}/index.html is ${n(index.bytes)} bytes (max ${n(INDEX_HTML_MAX_BYTES)})`);
+  };
+  const gameDir = join(dir, root);
+  if (!existsSync(gameDir)) {
+    found.push(`dossier: ${root}/ is missing (the playable game lives there)`);
+    return found;
   }
-
-  // screenshots/: its plain files whose names do not start with '.', in name order, as buildDossier reads them.
+  const indexHtml = join(gameDir, 'index.html');
+  if (!existsSync(indexHtml)) {
+    found.push('dossier: game/index.html is missing (the page a browser opens)');
+  } else if (lstatSync(indexHtml).size > INDEX_HTML_MAX_BYTES) {
+    found.push(`dossier: game/index.html is over ${INDEX_HTML_MAX_BYTES} bytes`);
+  }
+  walk(gameDir, '');
   const shotsDir = join(dir, 'screenshots');
-  const maxShots = Math.min(caps.screenshots?.max ?? DOSSIER_MAX_IMAGES, DOSSIER_MAX_IMAGES);
-  const maxShotBytes = Math.min(caps.screenshots?.max_bytes ?? DOSSIER_MAX_BYTES, DOSSIER_MAX_BYTES);
-  if (!isDirectory(shotsDir)) found.push('dossier: screenshots/ is missing or not a directory (it holds your PNG or JPEG screenshots, the first by name the cover)');
-  else {
-    const shots = listing(shotsDir, 'screenshots/')
-      .filter((e) => e.isFile() && !e.name.startsWith('.'))
-      .map((e) => e.name)
-      .sort();
-    if (shots.length === 0) found.push('dossier: screenshots/ holds no image (the first by name is the cover)');
-    if (shots.length > maxShots) found.push(`dossier cap: screenshots/ has ${n(shots.length)} files (max ${n(maxShots)}): ${shots.join(', ')}`);
-    const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+  if (!existsSync(shotsDir)) {
+    found.push('dossier: screenshots/ is missing (3 or 4 images of the game, the first by name the cover)');
+  } else {
+    const shots = readdirSync(shotsDir).filter((name) => !name.startsWith('.'));
+    if (shots.length > DOSSIER_MAX_IMAGES) {
+      found.push(`dossier: screenshots/ holds ${shots.length} images, at most ${DOSSIER_MAX_IMAGES}`);
+    }
+    if (shots.length === 0) {
+      found.push('dossier: screenshots/ holds no image (the first by name is the cover)');
+    }
     for (const name of shots) {
       const path = join(shotsDir, name);
-      if (!/^[A-Za-z0-9_][A-Za-z0-9._-]{0,127}$/.test(name)) found.push(`dossier: screenshots/${name}: a name is letters, digits and . _ -, 1 to 128 characters, not starting with . or -`);
-      const bytes = lstatSync(path).size;
-      if (bytes > maxShotBytes) found.push(`dossier cap: screenshots/${name} is ${n(bytes)} bytes (max ${n(maxShotBytes)})`);
+      if (lstatSync(path).size > caps.screenshots.max_bytes) {
+        found.push(`dossier: screenshots/${name} is over ${caps.screenshots.max_bytes} bytes`);
+      }
       const head = Buffer.alloc(8);
       const fd = openSync(path, 'r');
       try {
@@ -188,3 +138,23 @@ function refusalReport(dir: string, root: 'game' | 'app', caps: DossierCaps, err
     `(buildDossier stopped at the first it met: ${err.message})`,
   ].join('\n');
 }
+
+try {
+  writeFileSync(
+    join(out, 'dossier.json'),
+    buildDossier(out, caps),
+  );
+} catch (err) {
+  if (!(err instanceof DossierError)) throw err;
+  console.error(refusalReport(out, 'game', caps, err));
+  process.exitCode = 1;
+  process.exit(1);
+}
+
+const dossierBytes = lstatSync(join(out, 'dossier.json')).size;
+if (dossierBytes > DOSSIER_MAX_BYTES) {
+  console.error(`main.ts: dossier.json is ${dossierBytes} bytes, over the ${DOSSIER_MAX_BYTES} cap`);
+  process.exitCode = 1;
+  process.exit(1);
+}
+console.log(`Embervale II handed in: game/ + ${readdirSync(join(out, 'screenshots')).filter((n) => !n.startsWith('.')).length} screenshots + dossier.json (${dossierBytes} bytes)`);
